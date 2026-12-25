@@ -4,7 +4,7 @@ const waveName = (w) => (pastCurfew(w) ? `Past curfew +${pastCurfew(w)}` : `Wave
 const districtName = (w) => DISTRICTS[districtOf(w)].name;
 const districtLine = (w) => `District ${districtOf(w) + 1} of ${DISTRICTS.length}: ${districtName(w)}`;
 import {
-  blocked, buy, reroll, rerollCost, combine, combinable, sell, sellValue, weaponDmg, speedOf, capTimes, canMount, buyMerges, darkness, timeLabel,
+  blocked, buy, reroll, rerollCost, combine, combinable, sell, sellValue, weaponDmg, speedOf, capTimes, canMount, buyMerges, buySwaps, netPrice, darkness, timeLabel,
   choosePerk, rerollPerks, perkRerollCost, capacityOf,
 } from "./game.js";
 import { ui as sfx, sfxVolume, setSfxVolume } from "./audio.js";
@@ -183,7 +183,7 @@ export function renderHangar(run, onDeploy) {
     const def = o.kind === "weapon" ? WEAPONS[o.key] : MODULES[o.key];
     const why = blocked(run, o);
     const fam = o.kind === "weapon" ? def.family : "module", key = o.kind === "module" && def.keystone;
-    const merge = !why && buyMerges(run, o);
+    const swap = !o.sold && buySwaps(run, o), merge = !why && !swap && buyMerges(run, o);
     return `
       <div class="offer fam-${fam}${key ? " keystone" : ""}${o.sold ? " sold" : ""}${o.locked ? " locked" : ""}">
         <div class="offer-top"><span class="tag">${key ? "Keystone" : FAM[fam]}</span>
@@ -192,7 +192,7 @@ export function renderHangar(run, onDeploy) {
         <small>${esc(def.desc)}</small>
         <div class="offer-meta">${o.kind === "weapon" ? statLine(def, o.tier) : ""}<span>${key ? "one per run · no tonnage" : `${def.weight} t`}</span></div>
         ${o.sold ? `<div class="soldmark">Bought</div>` : `<button class="buy${why === "Can't afford" ? " poor" : ""}" data-buy="${i}" ${why ? "disabled" : ""}>
-          ${why && why !== "Can't afford" ? esc(why) : `◆ ${o.price}${merge ? " · merge" : ""}`}</button>`}
+          ${why && why !== "Can't afford" ? esc(why) : `◆ ${netPrice(run, o)}${merge ? " · merge" : swap ? " · swap" : ""}`}</button>${swap ? `<small class="swap-note">Replaces your ${esc(WEAPONS[run.weapons[0].key].name)} (◆ ${sellValue(run, 0)} trade-in included)</small>` : ""}`}
       </div>`;
   }).join("");
 
@@ -300,7 +300,7 @@ const FX_TEXT = {
   rangeMul: (v) => `${pct(v)} weapon range`, reloadMul: (v) => `${pct(v)} reload time`, fillMul: (v) => `${pct(v)} capacitor charge time`,
   ventMul: (v) => `${pct(v)} vent time`, pickup: (v) => `+${v} salvage pickup range`, dodge: (v) => `${pct(v)} glance chance`,
   capacity: (v) => `+${v} t tonnage capacity`,
-  reloadSpd: (v) => `${pct(v)} reload speed`, fillSpd: (v) => `${pct(v)} capacitor charge speed`, ventSpd: (v) => `${pct(v)} vent speed`,
+  fireSpd: (v) => `${pct(v)} fire rate`, fireMul: (v) => `${pct(v)} time between shots`, reloadSpd: (v) => `${pct(v)} reload speed`, fillSpd: (v) => `${pct(v)} capacitor charge speed`, ventSpd: (v) => `${pct(v)} vent speed`,
 };
 export const fxText = (fx) => Object.entries(fx).map(([k, v]) => (FX_TEXT[k] ? FX_TEXT[k](v) : `${k} ${v}`)).join(", ");
 

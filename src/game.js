@@ -1,7 +1,7 @@
 import {
   ARENA, BUILDING_DMG, CHASSIS, HARDPOINT, RAM, WEAPONS, MODULES, ENEMIES, WAVES, HEAT, SHOP, TIER_DMG, TIER_PRICE,
   PLAYER_IFRAMES, PICKUP_RADIUS, MAX_ENEMIES, ELITE, XP, PERKS, CROWD_NEED, HOLD_GIVEUP, GROUP_GROW, GROUP_GROW_MAX, loadSpeed, armorMul, waveHpMul, waveDmgMul,
-  waveDef, pastCurfew, FLY_ALT, DISTRICT_WAVES, DISTRICTS, districtOf, opensDistrict, KEYSTONE, TERRAIN,
+  waveDef, pastCurfew, FLY_ALT, DISTRICT_WAVES, DISTRICTS, districtOf, opensDistrict, KEYSTONE, TERRAIN, LONE, PERK_NEEDS,
 } from "./content.js";
 
 import { mulberry32 } from "./rng.js";
@@ -88,6 +88,7 @@ function addWeapon(run, key, tier) {
   run.weapons.push({ key, tier, cd: 0, mag: WEAPONS[key].mag || 0, reloadT: 0 });
 }
 
+const MAX_VOLLEY = 4;   // rounds one gun can fire in a single step
 // Where a stat stops: chances at 100% (glancing at 60%). Reload, charge and vent speed have no cap (see timeMul).
 const STAT_CAP = { dodge: 0.6, energyIgnite: 1, energyArc: 1, ballisticIgnite: 1, pierce: 1 };
 const EPS = 1e-6;
@@ -103,7 +104,7 @@ export const timeMul = (s, k) => Math.max(0.3, 1 + s[k + "Mul"]) / (1 + s[k + "S
 export function recompute(run) {
   const s = {
     maxHp: run.chassis.hp, armor: run.chassis.armor, regen: 0, speedMul: 0, dmgBallistic: 0, dmgEnergy: 0, dmgMelee: 0,
-    rangeMul: 0, reloadMul: 0, fillMul: 0, ventMul: 0, reloadSpd: 0, fillSpd: 0, ventSpd: 0, pickup: PICKUP_RADIUS, ventSpeed: 0, ventBurst: 0, isolatedLoops: 0,
+    rangeMul: 0, reloadMul: 0, fillMul: 0, ventMul: 0, fireMul: 0, reloadSpd: 0, fillSpd: 0, ventSpd: 0, fireSpd: 0, pickup: PICKUP_RADIUS, ventSpeed: 0, ventBurst: 0, isolatedLoops: 0,
     dodge: 0, ram: 0, capacity: 0, energyIgnite: 0, energyArc: 0, ballisticIgnite: 0, pierce: 0,
     bonusSalvage: 0, discount: 0, freeReroll: 0, volleyBounty: 0,   // frame signatures (Kestrel, Warden, Tempest)
     ricochet: 0, chainReaction: 0, staticField: 0, twinCap: 0, afterburn: 0, wrecking: 0, dmgAll: 0, hpMul: 0,   // keystones
@@ -124,6 +125,7 @@ export function recompute(run) {
 // Gameplay (and the wave clock) waits for touchdown + settle; the ship keeps flying off after that.
 export const DROP = { release: 1.1, alt: 46, end: 3.2 };
 const FALLS = {   // seconds from release to touchdown; ease > 1 = free fall, < 1 = braked; settle = crouch before control
+  vulcan:  { fall: 0.6, ease: 1.4, settle: 0.45 },    // a plain hard landing
   kestrel: { fall: 0.42, ease: 2.2, settle: 0.4 },    // dropped fast, lands light and skids
   warden:  { fall: 0.75, ease: 0.6, settle: 0.4 },    // retro-thrusters brake the last stretch
   bulwark: { fall: 0.4, ease: 2.6, settle: 0.6 },     // no brakes: free fall and a slam
@@ -570,8 +572,14 @@ export function update(run, dt, move) {
   if (p.moving) p.legDir = facingOf(p.moveAngle, p.legDir);
 
   // --- ballistic + melee
-  const offline = weaponsOffline(run);
-  for (const w of run.weapons) {
+  // A gun that is due again within the same step fires again (up to MAX_VOLLEY rounds a step): its turn is
+  // queued a second time with no time passing. The cooldown keeps its remainder, so fire rates are exact
+  // instead of snapping to whole frames.
+  const offline = weaponsOffline(run), stepDt = dt, turns = [...run.weapons], nW = turns.length, fireK = timeMul(s, "fire");
+  const fired = (w, interval) => { w.cd = Math.max(w.cd, -stepDt) + interval * fireK; if (w.cd <= 0 && (w.volley = (w.volley || 0) + 1) < MAX_VOLLEY) turns.push(w); };
+  for (let ti = 0; ti < turns.length; ti++) {
+    const w = turns[ti], dt = ti < nW ? stepDt : 0;
+    if (ti < nW) w.volley = 0;
     credit = w.key;
     const def = WEAPONS[w.key];
     w.cd -= dt;
@@ -601,7 +609,7 @@ export function update(run, dt, move) {
         run.lobs.push({ x0: m.x, y0: p.y, tx: t.x + (rand() - 0.5) * 6, ty: t.y + (rand() - 0.5) * 6, t: 0, dur: def.napalm.flight, h0: p.y - m.y, dmg: weaponDmg(run, w), N: def.napalm });
         run.events.push({ type: "napalmLaunch" });
         run.fx.push({ type: "launch", x: m.x, y: m.y, a: a0, t: 0.25, max: 0.25 });
-        w.kick = 2.5; w.aim = a0; w.cd = def.interval;
+        w.kick = 2.5; w.aim = a0; fired(w, def.interval);
         if (--w.mag <= 0) { w.reloadT = def.reload * timeMul(s, "reload"); run.events.push({ type: "reload" }); }
         continue;
       }
@@ -614,7 +622,7 @@ export function update(run, dt, move) {
         run.events.push({ type: "missile" });
         run.fx.push({ type: "launch", x: m.x, y: m.y, a: a0, t: 0.25, max: 0.25 });
         w.kick = 2; w.aim = a0;
-        w.cd = def.interval;
+        fired(w, def.interval);
         if (--w.mag <= 0) w.reloadT = def.reload * timeMul(s, "reload");
         continue;
       }
@@ -640,7 +648,7 @@ export function update(run, dt, move) {
       w.kick = flak ? 3 : 1.5; w.aim = base;
       run.shake = Math.max(run.shake, flak ? 2.4 : 0.7);
       run.events.push({ type: flak ? "flak" : "shot" });
-      w.cd = def.rotary ? def.interval + (def.rotary.fast - def.interval) * (w.spin || 0) ** 1.5 : def.interval;
+      fired(w, def.rotary ? def.interval + (def.rotary.fast - def.interval) * (w.spin || 0) ** 1.5 : def.interval);
       if (!def.rotary && --w.mag <= 0) { w.reloadT = def.reload * timeMul(s, "reload"); run.events.push({ type: "reload" }); }
     } else if (def.family === "melee") {
       if (offline || w.cd > 0) continue;
@@ -1453,7 +1461,7 @@ export function enterDistrict(run) {
 
 // ---------------------------------------------------------------- pilot level-ups
 export function rollPerks(run) {
-  const keys = Object.keys(PERKS), out = [];
+  const keys = Object.keys(PERKS).filter((k) => !PERK_NEEDS[k] || canMount(run.chassis, PERK_NEEDS[k])), out = [];
   while (out.length < 4) {
     const k = keys[Math.floor(run.rand() * keys.length)];
     if (out.some((o) => o.key === k)) continue;
@@ -1487,6 +1495,8 @@ export const modulePrice = (key, wave) => Math.round(MODULES[key].price * SHOP.p
 export const rerollCost = (run) => (run.stats.freeReroll && run.shop.rerolls === 0 ? 0 : SHOP.rerollBase + SHOP.rerollStep * run.shop.rerolls + run.wave);   // Warden: first reroll free
 
 const KEYSTONE_KEYS = Object.keys(MODULES).filter((k) => MODULES[k].keystone), PLAIN_MODULES = Object.keys(MODULES).filter((k) => !MODULES[k].keystone);
+/** Is this module any use to the frame? (not one for another frame, not one for a weapon family it can't mount) */
+const moduleSuits = (run, k) => (!MODULES[k].chassis || MODULES[k].chassis === run.chassisKey) && (!MODULES[k].needs || canMount(run.chassis, MODULES[k].needs));
 /** The run's keystone (a module key), if one has been bought: there is only ever one. */
 export const keystoneOf = (run) => run.modules.find((m) => MODULES[m].keystone) || null;
 
@@ -1497,18 +1507,23 @@ export function rollOffers(run) {
   let guard = 0;
   // a keystone: from the wave-3 hangar, while none is owned, at most one on offer
   if (run.wave >= SHOP.keystoneFrom && !keystoneOf(run) && !out.some((o) => MODULES[o.key]?.keystone && o.kind === "module") && out.length < SHOP.offers && run.rand() < SHOP.keystoneChance) {
-    const key = pick(run.rand, KEYSTONE_KEYS.map((k) => [k, 1]));
+    const key = pick(run.rand, KEYSTONE_KEYS.filter((k) => moduleSuits(run, k)).map((k) => [k, 1]));
     out.push({ kind: "module", key, tier: 0, price: Math.round(modulePrice(key, run.wave) * (1 - run.stats.discount)), locked: false, sold: false });
   }
   while (out.length < SHOP.offers && guard++ < 100) {
     let o;
+    const own = run.chassis.lone ? run.weapons[0] : null;
     if (run.rand() < 0.5) {
-      const key = pick(run.rand, (run.allowed || Object.keys(WEAPONS)).map((k) => [k, 1]));
+      // a one-gun frame: its own gun (an upgrade, until it is tier IV) weighted up, the rest are swaps; all at the tier it owns
+      const pool = (run.allowed || Object.keys(WEAPONS)).filter((k) => canMount(run.chassis, WEAPONS[k].family))
+        .map((k) => [k, own && k === own.key ? (own.tier < 3 ? LONE.ownWeight : 0) : 1]).filter(([, wt]) => wt > 0);
+      if (!pool.length) continue;
+      const key = pick(run.rand, pool);
       const r = run.rand();
-      const tier = r < Math.min(0.3, 0.07 * Math.max(0, w - 2)) ? 2 : r < Math.min(0.7, 0.14 * w) ? 1 : 0;   // capped: tier I stays on offer late, for merging
+      const tier = own ? own.tier : r < Math.min(0.3, 0.07 * Math.max(0, w - 2)) ? 2 : r < Math.min(0.7, 0.14 * w) ? 1 : 0;   // capped: tier I stays on offer late, for merging
       o = { kind: "weapon", key, tier, price: Math.round(weaponPrice(key, tier, run.wave) * (1 - run.stats.discount)) };   // Warden: 10% off
     } else {
-      const key = pick(run.rand, PLAIN_MODULES.map((k) => [k, 1]));
+      const key = pick(run.rand, PLAIN_MODULES.filter((k) => moduleSuits(run, k)).map((k) => [k, 1]));
       if (MODULES[key].unique && run.modules.includes(key)) continue;
       if (moduleSpent(run, key)) continue;   // maxed out: another copy would do nothing
       o = { kind: "module", key, tier: 0, price: Math.round(modulePrice(key, run.wave) * (1 - run.stats.discount)) };
@@ -1528,10 +1543,15 @@ export function buyMerges(run, o) {
   return run.weapons.some((w) => w.key === o.key && w.tier === o.tier && w.tier < 3);
 }
 
+/** One-gun frames: would buying this weapon offer replace the gun it carries (which is traded in at its sell value)? */
+export const buySwaps = (run, o) => o.kind === "weapon" && !!run.chassis.lone && run.weapons.length === 1 && run.weapons[0].key !== o.key;
+/** What a buy costs in hand: the price, less the trade-in on a swap */
+export const netPrice = (run, o) => o.price - (buySwaps(run, o) ? sellValue(run, 0) : 0);
+
 /** Why an offer can't be bought, or null */
 export function blocked(run, o) {
   if (o.sold) return "Sold";
-  if (run.salvage < o.price) return "Can't afford";
+  if (run.salvage < netPrice(run, o)) return "Can't afford";
   if (o.kind === "module") {
     if (MODULES[o.key].unique && run.modules.includes(o.key)) return "Installed";
     if (MODULES[o.key].keystone && keystoneOf(run)) return "Keystone set";
@@ -1540,6 +1560,7 @@ export function blocked(run, o) {
     return null;
   }
   if (buyMerges(run, o)) return null;
+  if (buySwaps(run, o)) return run.load - WEAPONS[run.weapons[0].key].weight + WEAPONS[o.key].weight > capacityOf(run) ? "Over tonnage" : null;
   if (!fits(run, WEAPONS[o.key].family)) {
     return canMount(run.chassis, WEAPONS[o.key].family) ? "Hardpoints full" : `No ${WEAPONS[o.key].family} hardpoint`;
   }
@@ -1550,8 +1571,10 @@ export function blocked(run, o) {
 export function buy(run, i) {
   const o = run.shop.offers[i];
   if (!o || blocked(run, o)) return false;
-  run.salvage -= o.price; run.m.spent += o.price;
+  const net = netPrice(run, o);
+  run.salvage -= net; run.m.spent += net;
   if (o.kind === "module") run.modules.push(o.key);
+  else if (buySwaps(run, o)) { run.weapons.length = 0; addWeapon(run, o.key, o.tier); }
   else if (!buyMerges(run, o)) addWeapon(run, o.key, o.tier);
   else run.weapons.find((w) => w.key === o.key && w.tier === o.tier).tier++;
   o.sold = true; o.locked = false;

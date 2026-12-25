@@ -149,7 +149,31 @@ const MECHS = {
     foot: { rows: ["oooooo", "o3322o", "oooooo"], out: 1 },
     legY: 14,
   },
+  vulcan: {   // one-gun platform: narrow cowled head, ammo boxes for shoulders, slim arms
+    w: 21, ramp: "plum", visor: ["#8a2c1e", "#ff6a3c", "#ffd0b0"], glint: [[9, 2]], stripe: "#ffd257",
+    torso: [
+      ".......oooo",
+      "......o4444",
+      "......oaabb",
+      "..ooooo2222",
+      ".o554o44333",
+      ".o443o43333",
+      ".os32o4o333",
+      ".o332o3o222",
+      ".oooo.o2vvv",
+      "..o2o.o2111",
+      "..o1o.o21o1",
+      "..o2o..o222",
+      "..o3o..o111",
+      "..ooo...o11",
+      "........ooo",
+    ],
+    leg: { x: 6, w: 4, rows: ["o22o", "o21o", "o43o", "o32o", "o21o", "o21o"], lift: 3 },
+    foot: { rows: ["oooooo", "o3322o", "oooooo"], out: 1 },
+    legY: 14,
+  },
 };
+RAMPS.plum = ["#2a2030", "#4a3a55", "#70597f", "#9c86ac", "#d0c0dc"];
 RAMPS.steelRust = ["#2a2426", "#4f4446", "#7a6a64", "#a8927e", "#d8c4a8"];
 RAMPS.teal = ["#12302e", "#235a55", "#3a8a80", "#6fbfb0", "#bfeee0"];
 RAMPS.sand = ["#3a3426", "#6a5e44", "#9c8c68", "#c8b890", "#ece0c0"];

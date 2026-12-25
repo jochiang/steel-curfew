@@ -974,6 +974,7 @@ export function createRenderer(canvas) {
     kestrel: { rock: "#9a2a8a", day: "#360c30" },
     bulwark: { rock: "#9a7418", day: "#342606" },
     tempest: { rock: "#5a3aa8", day: "#1c1238" },
+    vulcan: { rock: "#2a9a56", day: "#0c3018" },
   };
   // The package stays off by day and powers up at dusk (user: "the lighting probably should only turn on
   // at dusk ... makes that first level in the dark more visually compelling"): a stutter, then solid,
@@ -1018,6 +1019,12 @@ export function createRenderer(canvas) {
       for (const s of front || back ? [-1, 1] : [dir]) { const on = (s < 0) === !!blue; dot((p.x + carryX) + s * (half - 1), top + 1, on ? "#6ab4ff" : "#1a2a4a", on); if (on) lights.push({ x: (p.x + carryX) + s * (half - 1), y: top + 1, r: 22, col: "#1a3a8a" }); }
       const k = 0.5 + 0.5 * (venting ? 0 : run.cap.charge);
       cones.push({ y: top + 4, a, R: 100 + 30 * k, spread: 0.6, col: k > 0.9 ? "#6a8ab0" : "#4a5a7a" });
+    } else if (kind === "vulcan") {   // a gun light: one hard narrow spot down the barrel, a wide dim fill, a green ready lamp on the magazine
+      const cx = p.x + carryX, blink = Math.floor(t * 3) % 2;
+      if (!back) dot(cx + (front ? half - 3 : dir * 5), top + 4, "#fff6d6", true);
+      dot(cx + (back ? 0 : side ? -dir * 5 : -(half - 3)), top + (back ? 6 : 4), blink ? "#5aff8a" : "#14401f", !!blink);
+      cones.push({ y: top + 4, a, R: 150, spread: 0.2, col: "#8a8474" });
+      cones.push({ y: top + 4, a, R: 70, spread: 0.9, col: "#4a4a40" });
     } else {   // warden
       const strobe = Math.floor(t * 8) % 4;
       const span = front || back ? [-4, 4] : [-2, 3];

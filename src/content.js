@@ -36,7 +36,17 @@ export const CHASSIS = {
     hardpoints: ["E", "E", "E", "B", "U"], stomp: 0.5, fx: { fillMul: -0.3, ventMul: -0.3, volleyBounty: 0.25 }, quirk: "Capacitor charges and vents 30% faster. Volley bounty: multi-kills may drop extra salvage",
     mounts: [[-8, -2], [8, -2], [-7, -9], [7, -9], [0, -14]],
   },
+  // One gun (user 2026-12-24: "a mech that only has one ballistic slot, but its power up is increased attack
+  // speed and reduced reload times"). lone: the shop only rolls ballistic guns (its own, at the tier it owns,
+  // weighted LONE.ownWeight), and buying a different gun swaps it in with the old one traded in.
+  vulcan: {
+    name: "Vulcan", cls: "Gunner", blurb: "One gun, and the whole frame is built to feed it.",
+    hp: 75, armor: 1, speed: 84, capacity: 60, radius: 8, lone: true,
+    hardpoints: ["B"], stomp: 0.5, fx: { fireMul: -0.5, reloadMul: -0.5 }, quirk: "One ballistic hardpoint. Fires twice as fast and reloads in half the time",
+    mounts: [[8, -3]],
+  },
 };
+export const LONE = { ownWeight: 3 };   // shop weight of the gun it carries, against 1 for each other ballistic gun
 export const KEYSTONE = {
   ricochet: { dmg: 1.5, seek: 90, life: 0.3 },
   chain: { radius: 24, hpFrac: 0.35, delay: 0.1, burn: 2, burnFrac: 0.2 },
@@ -145,36 +155,40 @@ export const WEAPONS = {
 // Stat keys: maxHp, armor, regen, speedMul, dmgBallistic, dmgEnergy, dmgMelee, rangeMul,
 // reloadSpd, fillSpd, ventSpd (speed bonuses: time = base / (1 + bonus), so every copy is worth the same and
 // nothing needs a cap; reloadMul/fillMul/ventMul are direct time cuts, used by frames and old saves), pickup, ventSpeed, ventBurst, isolatedLoops, dodge, ram
+// needs: a module that does nothing without a weapon of that family is never offered to a frame that can't mount one.
+// chassis: only that frame is offered it.
 export const MODULES = {
   plating:  { name: "Armor Plating",      weight: 8, price: 20, fx: { armor: 3, maxHp: 5 },       desc: "+3 armor, +5 max HP" },
   frame:    { name: "Reinforced Frame",   weight: 6, price: 18, fx: { maxHp: 20 },                desc: "+20 max HP" },
   actuator: { name: "Actuator Upgrade",   weight: 2, price: 16, fx: { speedMul: 0.1 },            desc: "+10% speed" },
   nanites:  { name: "Repair Nanites",     weight: 1, price: 22, fx: { regen: 0.6 },               desc: "+0.6 HP/s regeneration" },
-  sinks:    { name: "Heat Sinks",         weight: 4, price: 18, fx: { ventSpd: 0.3 },             desc: "Vents 30% faster" },
-  reactor:  { name: "Reactor Core",       weight: 5, price: 24, fx: { fillSpd: 0.25 },            desc: "Capacitor charges 25% faster" },
+  sinks:    { name: "Heat Sinks",         weight: 4, price: 18, needs: "energy", fx: { ventSpd: 0.3 },             desc: "Vents 30% faster" },
+  reactor:  { name: "Reactor Core",       weight: 5, price: 24, needs: "energy", fx: { fillSpd: 0.25 },            desc: "Capacitor charges 25% faster" },
   feed:     { name: "Ammo Feed",          weight: 3, price: 16, fx: { reloadSpd: 0.2 },           desc: "Reloads 20% faster" },
-  servos:   { name: "Servo Motors",       weight: 3, price: 18, fx: { dmgMelee: 0.2 },            desc: "+20% melee damage" },
-  lens:     { name: "Capacitor Lens",     weight: 2, price: 18, fx: { dmgEnergy: 0.2 },           desc: "+20% energy damage" },
+  servos:   { name: "Servo Motors",       weight: 3, price: 18, needs: "melee", fx: { dmgMelee: 0.2 },            desc: "+20% melee damage" },
+  lens:     { name: "Capacitor Lens",     weight: 2, price: 18, needs: "energy", fx: { dmgEnergy: 0.2 },           desc: "+20% energy damage" },
   barrels:  { name: "Calibrated Barrels", weight: 2, price: 18, fx: { dmgBallistic: 0.2 },        desc: "+20% ballistic damage" },
   magnet:   { name: "Salvage Magnet",     weight: 1, price: 10, fx: { pickup: 25 },               desc: "+25 salvage pickup range" },
   targeting:{ name: "Targeting Computer", weight: 2, price: 20, fx: { rangeMul: 0.15 },           desc: "+15% weapon range" },
+  // fire rate: only the Vulcan is offered it (no cap; the sim fires at most 4 rounds a step per gun)
+  cyclic:   { name: "Cyclic Booster",     weight: 2, price: 20, chassis: "vulcan", fx: { fireSpd: 0.15 }, desc: "Fires 15% faster" },
   // vent twists
-  overdrive:{ name: "Overdrive Actuators",weight: 3, price: 22, fx: { ventSpeed: 0.4 },           desc: "+40% speed while venting" },
-  heatdump: { name: "Heat Dump",          weight: 4, price: 26, fx: { ventBurst: 25 },            desc: "Venting scalds everything nearby (25 dmg)" },
-  loops:    { name: "Isolated Coolant Loops", weight: 10, price: 35, fx: { isolatedLoops: 1 },   desc: "Ballistic and melee weapons stay online while venting", unique: true },
+  overdrive:{ name: "Overdrive Actuators",weight: 3, price: 22, needs: "energy", fx: { ventSpeed: 0.4 },           desc: "+40% speed while venting" },
+  heatdump: { name: "Heat Dump",          weight: 4, price: 26, needs: "energy", fx: { ventBurst: 25 },            desc: "Venting scalds everything nearby (25 dmg)" },
+  loops:    { name: "Isolated Coolant Loops", weight: 10, price: 35, needs: "energy", fx: { isolatedLoops: 1 },   desc: "Ballistic and melee weapons stay online while venting", unique: true },
   // family procs (user: "an item that causes a chance for energy damaged enemies to catch fire or spontaneously arc ...
   // incendiary ballistic ammo or armor piercing"): they keep a build clearing between volleys; duplicates stack to a cap
-  plasma:   { name: "Plasma Bleed",       weight: 3, price: 22, fx: { energyIgnite: 0.25 },     desc: "Energy hits: 25% chance to set the target on fire" },
-  coils:    { name: "Arc Coils",          weight: 3, price: 24, fx: { energyArc: 0.2 },         desc: "Energy hits: 20% chance to arc to a nearby enemy for half damage" },
+  plasma:   { name: "Plasma Bleed",       weight: 3, price: 22, needs: "energy", fx: { energyIgnite: 0.25 },     desc: "Energy hits: 25% chance to set the target on fire" },
+  coils:    { name: "Arc Coils",          weight: 3, price: 24, needs: "energy", fx: { energyArc: 0.2 },         desc: "Energy hits: 20% chance to arc to a nearby enemy for half damage" },
   incend:   { name: "Incendiary Rounds",  weight: 2, price: 20, fx: { ballisticIgnite: 0.15 }, desc: "Ballistic hits: 15% chance to set the target on fire" },
   apRounds: { name: "AP Rounds",          weight: 2, price: 20, fx: { pierce: 0.25 },           desc: "Rounds: 25% chance to punch through a target and keep going" },
   // Keystones (user 2026-11-13: "it's a store item, it gets highlighted, and you might see all of them but as soon as you
   // buy one you're locked in"): one per run, no tonnage, each changes how a build plays instead of adding a percentage.
   ricochet: { name: "Ricochet",        keystone: true, weight: 0, price: 55, fx: { ricochet: 1 },      desc: "Rounds bounce off buildings toward a nearby enemy and hit 50% harder" },
   chain:    { name: "Chain Reaction",  keystone: true, weight: 0, price: 55, fx: { chainReaction: 1 }, desc: "Enemies that die while burning explode and set fire to everything around them" },
-  static:   { name: "Static Field",    keystone: true, weight: 0, price: 55, fx: { staticField: 1 },   desc: "Every melee hit arcs to a nearby enemy for 60% damage" },
-  twin:     { name: "Twin Capacitor",  keystone: true, weight: 0, price: 55, fx: { twinCap: 1 },       desc: "The capacitor fires two volleys back to back, then vents for twice as long" },
-  afterburn:{ name: "Afterburn",       keystone: true, weight: 0, price: 55, fx: { afterburn: 1 },     desc: "While venting, the mech leaves a trail of fire" },
+  static:   { name: "Static Field",    keystone: true, needs: "melee", weight: 0, price: 55, fx: { staticField: 1 },   desc: "Every melee hit arcs to a nearby enemy for 60% damage" },
+  twin:     { name: "Twin Capacitor",  keystone: true, needs: "energy", weight: 0, price: 55, fx: { twinCap: 1 },       desc: "The capacitor fires two volleys back to back, then vents for twice as long" },
+  afterburn:{ name: "Afterburn",       keystone: true, needs: "energy", weight: 0, price: 55, fx: { afterburn: 1 },     desc: "While venting, the mech leaves a trail of fire" },
   wrecking: { name: "Wrecking Crew",   keystone: true, weight: 0, price: 55, fx: { wrecking: 1 },      desc: "Triple damage to buildings, and a collapsing building crushes the enemies around it" },
   glass:    { name: "Glass Reactor",   keystone: true, weight: 0, price: 55, fx: { dmgAll: 0.6, hpMul: -0.5 }, desc: "+60% damage from everything. Max HP halved" },
 };
@@ -301,6 +315,9 @@ export const PERKS = {
   reflexes: ["Reflexes", "glance chance",             { dodge: 0.04 },       { dodge: 0.08 }],
   frame:    ["Frame Bracing", "tonnage capacity",     { capacity: 5 },       { capacity: 10 }],
 };
+
+// perks that do nothing without a weapon of that family (never offered to a frame that can't mount one)
+export const PERK_NEEDS = { focusing: "energy", brawler: "melee", charge: "energy", coolant: "energy" };
 
 export const PLAYER_IFRAMES = 0.4;
 export const PICKUP_RADIUS = 30;

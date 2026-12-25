@@ -13,6 +13,7 @@ export const UNLOCKS = {
     bulwark: { req: "Reach wave 3", test: (c) => c.bestWave >= 3 },
     kestrel: { req: "Destroy 300 enemies", test: (c) => c.kills >= 300 },
     tempest: { req: "Reach wave 5", test: (c) => c.bestWave >= 5 },
+    vulcan: { req: "Make it to curfew", test: (c) => c.wins >= 1 },
   },
   weapons: {
     missiles: { req: "Level 20 buildings", test: (c) => c.buildings >= 20 },
