@@ -2,7 +2,8 @@
 // look-ahead scheduler places notes on a 16th-note grid at 138 BPM. The arrangement is a set of
 // stems (pad, bass, drums, lead, arp, boss, stinger), each on its own gain, and the game only
 // moves those gains and asks for sections. Stems fade, sections change on 4-bar phrase
-// boundaries, stingers land on the next beat, so nothing ever cuts.
+// boundaries, stingers land on the next beat. End-of-round stingers (clear, won, dead) take over: the
+// other stems drop out under them and the calm section restarts on their first beat.
 //
 // Style: heroic, martial, brass-forward (in the spirit of Total Annihilation's score), done with
 // pulse waves, triangle strings, a marching snare and timpani. Key of D minor.
@@ -89,6 +90,7 @@ function makeGraph(ac, out) {
 /** A pitched note. dest: stem gain. opts: wave ("tri"|"sq"|duty number), attack, release, vol,
  *  cutoff (lowpass), bright (filter opens on attack, for brass), vib (vibrato cents), glide. */
 function note(G, dest, midi, t, dur, { wave = "sq", vol = 0.1, attack = 0.006, release = 0.08, cutoff = 0, bright = 0, vib = 0, glide = 0 } = {}) {
+  if (G.skip) return;   // a step the scheduler missed: counted, not played
   const { ac } = G, o = ac.createOscillator(), g = ac.createGain();
   if (typeof wave === "number") o.setPeriodicWave(G.pulse(wave)); else o.type = wave === "tri" ? "triangle" : wave === "saw" ? "sawtooth" : wave === "sine" ? "sine" : "square";
   const f = mtof(midi);
@@ -115,6 +117,7 @@ function note(G, dest, midi, t, dur, { wave = "sq", vol = 0.1, attack = 0.006, r
 }
 
 function hit(G, dest, t, { f0 = 1800, f1 = f0, type = "bandpass", q = 1, dur = 0.08, vol = 0.1 }) {
+  if (G.skip) return;
   const { ac } = G, s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
   s.buffer = G.noise; fl.type = type; fl.Q.value = q;
   fl.frequency.setValueAtTime(f0, t); if (f1 !== f0) fl.frequency.exponentialRampToValueAtTime(f1, t + dur);
@@ -123,6 +126,7 @@ function hit(G, dest, t, { f0 = 1800, f1 = f0, type = "bandpass", q = 1, dur = 0
   s.start(t, (t * 7.3) % 0.8); s.stop(t + dur + 0.02);
 }
 function drum(G, dest, kind, t, v = 1) {
+  if (G.skip) return;
   const { ac } = G;
   if (kind === "kick" || kind === "timp" || kind === "heart") {
     const o = ac.createOscillator(), g = ac.createGain(), base = kind === "timp" ? v.f : kind === "heart" ? 70 : 110;
@@ -193,7 +197,17 @@ function scheduleStep(G, S, t) {
   }
 
   // stingers wait for the next beat
-  if (S.stingers.length && step % 4 === 0) for (const sting of S.stingers.splice(0)) sting(G, t);
+  if (S.stingers.length && step % 4 === 0 && !G.skip) for (const kind of S.stingers.splice(0)) {
+    STINGERS[kind](G, t);
+    // An end-of-round stinger takes the stage: everything else drops out under it and the calm section starts with
+    // it, not at the end of the phrase (the fight's theme used to play on under the fanfare for up to 4 bars).
+    if (CUTS[kind]) {
+      S.duck = t + CUTS[kind] * STEP;
+      for (const k in G.stems) if (k !== "sting") { G.stems[k].gain.cancelScheduledValues(t); G.stems[k].gain.setTargetAtTime(0, t, DUCK_TC); }
+      // the stinger's first beat becomes the downbeat of the calm section, so what comes in after it is in step with it
+      S.section = "calm"; S.next = null; S.urgent = false; S.pos = 0; S.phrase = 0; S.step -= step;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- stingers
@@ -225,6 +239,11 @@ const STINGERS = {
   },
 };
 
+const CUTS = { clear: 20, dead: 31, won: 36 };   // how long each of those holds the stage, in steps (the boss stinger plays over the fight)
+const DUCK_TC = 0.05;
+/** A stem's level right now: silent while an end-of-round stinger holds the stage. Returns [level, time constant]. */
+const stemLevel = (S, v, now) => (now < (S.duck || 0) ? [0, DUCK_TC] : [v, 1.2]);
+
 // ---------------------------------------------------------------- context -> stem levels
 const LEVELS = {
   title:  { pad: 0.9, bass: 0.6, drums: 0, lead: 0.8, arp: 0.9, boss: 0 },
@@ -251,14 +270,14 @@ function sectionFor(c, S) {
 // ---------------------------------------------------------------- live engine
 // Music volume 0..1 (the settings slider); 0 stops the scheduler. Default 0.6 of the old level, so the
 // effects sit on top (user: "the music is louder than the effects by a fair bit").
-const BUS = 0.5;
+const BUS = 0.5, LOOKAHEAD = 0.25;   // seconds scheduled ahead: the longest stall the beat survives untouched
 let G = null, timer = 0, enabled = true, vol = 0.6;
 try {
   const v = localStorage.getItem("mech.vol.music");
   vol = v != null ? Math.max(0, Math.min(1, +v)) : localStorage.getItem("mech.music") === "0" ? 0 : 0.6;   // the old on/off switch carries over
 } catch {}
 enabled = vol > 0;
-const S = { step: 0, section: "calm", next: null, urgent: false, phrase: 0, pos: 0, intensity: 0, danger: 0, targets: {}, stingers: [], nextT: 0, mode: "title" };
+const S = { step: 0, section: "calm", next: null, urgent: false, phrase: 0, pos: 0, intensity: 0, danger: 0, targets: {}, stingers: [], nextT: 0, mode: "title", duck: 0 };
 
 onAudioReady((ac, out) => { G = makeGraph(ac, out); if (enabled) start(); });
 
@@ -275,9 +294,12 @@ function stop() {
 }
 function tick() {
   if (document.hidden) { S.nextT = G.ac.currentTime + 0.1; return; }
-  const ahead = G.ac.currentTime + 0.15;
-  if (S.nextT < G.ac.currentTime - 0.3) S.nextT = G.ac.currentTime + 0.05;   // fell behind (tab throttled): rejoin
-  while (S.nextT < ahead) { scheduleStep(G, S, S.nextT); S.nextT += STEP; S.step++; }
+  const now = G.ac.currentTime, ahead = now + LOOKAHEAD;
+  if (S.nextT < now - 2) S.nextT = now + 0.05;   // fell far behind (tab throttled): rejoin
+  // Steps whose time has already passed (the page stalled: a heavy frame, the hangar being built) are counted but not
+  // played. Played late they all sounded at once, off the beat; skipped, the grid stays where it was.
+  while (S.nextT < ahead) { G.skip = S.nextT < now; scheduleStep(G, S, S.nextT); S.nextT += STEP; S.step++; }
+  G.skip = false;
 }
 
 export const musicEnabled = () => enabled;
@@ -301,18 +323,19 @@ export function updateMusic(c, dt) {
   S.intensity += (want - S.intensity) * Math.min(1, dt * (want > S.intensity ? 1.5 : 0.25));
   S.danger = c.danger || 0;
   const sec = sectionFor(c, S);
-  if (sec !== S.section && sec !== S.next) { S.next = sec; S.urgent = sec === "boss"; }
+  if (sec === S.section) S.next = null;   // already there: drop a change that was queued and is no longer wanted
+  else if (sec !== S.next) { S.next = sec; S.urgent = sec === "boss"; }
   S.targets = targetsFor(c, S);
   if (!G || !timer) return;
   const now = G.ac.currentTime;
-  for (const [k, v] of Object.entries(S.targets)) G.stems[k].gain.setTargetAtTime(v, now, 1.2);
+  for (const [k, v] of Object.entries(S.targets)) { const [lv, tc] = stemLevel(S, v, now); G.stems[k].gain.setTargetAtTime(lv, now, tc); }
   // muffle the music while paused or venting (the coolant roar takes over)
   G.filt.frequency.setTargetAtTime(c.paused ? 700 : c.vent ? 1400 : 18000, now, 0.25);
   G.bus.gain.setTargetAtTime((c.paused ? 0.3 : BUS) * vol, now, 0.3);
 }
 
 /** Queue a stinger (clear | boss | dead | won); it lands on the next beat. */
-export function stinger(kind) { if (STINGERS[kind]) S.stingers.push(STINGERS[kind]); }
+export function stinger(kind) { if (STINGERS[kind]) S.stingers.push(kind); }
 
 // ---------------------------------------------------------------- offline preview (for listening tests)
 /** Render a scripted timeline to an AudioBuffer: timeline = [[bar, context, stinger?], ...] */
@@ -328,7 +351,7 @@ export async function renderPreview(timeline, bars) {   // test-only (see the te
     const bar = Math.floor(step / 16), t = step * STEP + 0.05;
     while (ti < timeline.length && timeline[ti][0] <= bar && step % 16 === 0) {
       ctx = timeline[ti][1];
-      if (timeline[ti][2]) s.stingers.push(STINGERS[timeline[ti][2]]);
+      if (timeline[ti][2]) s.stingers.push(timeline[ti][2]);
       ti++;
     }
     for (let k = 0; k < 4; k++) {   // follow the intensity like the live engine does (4 updates per step)
@@ -339,7 +362,7 @@ export async function renderPreview(timeline, bars) {   // test-only (see the te
     const sec = sectionFor(ctx, s);
     if (sec !== s.section && sec !== s.next) { s.next = sec; s.urgent = sec === "boss"; }
     s.targets = targetsFor(ctx, s);
-    for (const [k, v] of Object.entries(s.targets)) g.stems[k].gain.setTargetAtTime(v, t, 1.2);
+    for (const [k, v] of Object.entries(s.targets)) { const [lv, tc] = stemLevel(s, v, t); g.stems[k].gain.setTargetAtTime(lv, t, tc); }
     g.filt.frequency.setTargetAtTime(ctx.vent ? 1400 : 18000, t, 0.25);
     s.step = step;
     scheduleStep(g, s, t);

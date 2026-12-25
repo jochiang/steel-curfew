@@ -9,7 +9,7 @@ import { show, renderTitle, renderHangar, renderLevelUp, renderPaused, renderEnd
 import { botMove, botShop, botLevelUp } from "./bot.js";
 import { play, setRain, probe, SFX_NAMES } from "./audio.js";
 import { toggle as toggleFullscreen, syncButtons as syncFs } from "./fullscreen.js";
-import { updateMusic, stinger, musicState, renderPreview } from "./music.js";
+import { updateMusic, stinger, musicState, renderPreview, musicEnabled } from "./music.js";
 import { WAVES, DISTRICT_WAVES, districtOf, pastCurfew } from "./content.js";
 import { getMeta, saveSettings, allowedWeapons, recordProgress, recordEnd, saveRun, loadRun, savedRunSummary, unlockForSession } from "./meta.js";
 
@@ -191,6 +191,8 @@ function step(now) {
       else if (e.type === "spawnBoss") stinger("boss");
       else if (e.type === "dead") stinger("dead");
     }
+    // the wave-clear jingle is only for when the music is off: with it on, the fanfare (on the beat, in key) says it
+    if (musicEnabled()) for (let i = run.events.length - 1; i >= 0; i--) if (run.events[i].type === "waveClear") run.events.splice(i, 1);
     play(run.events);
     renderer.draw(run, dt, input);
     if (run.phase === "combat") updateHud(run);
@@ -202,6 +204,7 @@ function musicContext() {
   if (!run) return { mode: "title" };
   if (run.phase === "hangar" || run.phase === "levelup") return { mode: "hangar" };
   if (run.phase !== "combat") return { mode: "over" };
+  if (run.clearing > 0) return { mode: "hangar" };   // the wave is won and the survivors are popping: the fanfare is already playing
   const p = run.player;
   let near = 0, boss = false;
   for (const e of run.enemies) {
