@@ -1,7 +1,7 @@
 import {
   ARENA, BUILDING_DMG, CHASSIS, HARDPOINT, RAM, WEAPONS, MODULES, ENEMIES, WAVES, HEAT, SHOP, TIER_DMG, TIER_PRICE,
   PLAYER_IFRAMES, PICKUP_RADIUS, MAX_ENEMIES, ELITE, XP, PERKS, CROWD_NEED, HOLD_GIVEUP, GROUP_GROW, GROUP_GROW_MAX, loadSpeed, armorMul, waveHpMul, waveDmgMul,
-  waveDef, pastCurfew, FLY_ALT, DISTRICT_WAVES, DISTRICTS, districtOf, opensDistrict, KEYSTONE, TERRAIN, LONE, PERK_NEEDS,
+  waveDef, pastCurfew, FLY_ALT, DISTRICT_WAVES, DISTRICTS, districtOf, opensDistrict, KEYSTONE, TERRAIN, LONE, PERK_NEEDS, CURFEW,
 } from "./content.js";
 
 import { mulberry32 } from "./rng.js";
@@ -361,7 +361,7 @@ export function update(run, dt, move) {
   }
   for (const m of run.marks) {
     if ((m.t -= dt) > 0) continue;
-    if (ENEMIES[m.type].maxAlive && run.enemies.filter((e) => e.type === m.type).length >= ENEMIES[m.type].maxAlive) m.type = "drone";   // cap, swap for filler
+    if (ENEMIES[m.type].maxAlive && run.enemies.filter((e) => e.type === m.type).length >= ENEMIES[m.type].maxAlive) m.type = pastCurfew(run.wave) ? CURFEW.overflow[Math.floor(rand() * CURFEW.overflow.length)] : "drone";   // cap: swap for filler (past curfew, for a hard type)
     const d = ENEMIES[m.type], elite = !d.boss && !m.noElite && rand() < ELITE.chance(run.wave);
     const hp = d.hp * waveHpMul(run.wave) * (elite ? ELITE.hp : 1) * (d.boss ? wave.bossHp || 1 : 1);
     run.m.hpSpawned += hp;

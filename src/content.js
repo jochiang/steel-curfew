@@ -170,8 +170,8 @@ export const MODULES = {
   barrels:  { name: "Calibrated Barrels", weight: 2, price: 18, fx: { dmgBallistic: 0.2 },        desc: "+20% ballistic damage" },
   magnet:   { name: "Salvage Magnet",     weight: 1, price: 10, fx: { pickup: 25 },               desc: "+25 salvage pickup range" },
   targeting:{ name: "Targeting Computer", weight: 2, price: 20, fx: { rangeMul: 0.15 },           desc: "+15% weapon range" },
-  // fire rate: only the Vulcan is offered it (no cap; the sim fires at most 4 rounds a step per gun)
-  cyclic:   { name: "Cyclic Booster",     weight: 2, price: 20, chassis: "vulcan", fx: { fireSpd: 0.15 }, desc: "Fires 15% faster" },
+  // fire rate, for every frame since 2026-12-25 (user: "Add it to everyone"); no cap, but a gun fires at most 4 rounds a step
+  cyclic:   { name: "Cyclic Booster",     weight: 2, price: 20, needs: "ballistic", fx: { fireSpd: 0.15 }, desc: "Ballistic weapons fire 15% faster" },
   // vent twists
   overdrive:{ name: "Overdrive Actuators",weight: 3, price: 22, needs: "energy", fx: { ventSpeed: 0.4 },           desc: "+40% speed while venting" },
   heatdump: { name: "Heat Dump",          weight: 4, price: 26, needs: "energy", fx: { ventBurst: 25 },            desc: "Venting scalds everything nearby (25 dmg)" },
@@ -264,7 +264,11 @@ export const districtOf = (w) => Math.min(DISTRICTS.length - 1, Math.floor(w / D
 export const opensDistrict = (w) => w > 0 && w < WAVES.length && w % DISTRICT_WAVES === 0;
 // Past curfew (endless, optional after the last boss): each wave past the table is the last one,
 // with enemy HP x1.2 and spawns x1.1 compounding, and a boss every 3rd wave (both bosses from +9).
-export const CURFEW = { hp: 1.2, spawns: 1.1, bossEvery: 3, twoBossesFrom: 9, bossHp: 0.7 };
+// The trash thins out as it goes (user 2026-12-25: "dialing up the hard creep types - there's still entirely too many
+// trash mobs late"): each wave the `trash` types' weights drop by `trashFade`, and a spawn over its type's alive cap
+// becomes one of `overflow` instead of a Scrap Drone (at these spawn rates the caps are always full).
+export const CURFEW = { hp: 1.2, spawns: 1.1, bossEvery: 3, twoBossesFrom: 9, bossHp: 0.7,
+  trash: ["drone", "skitter", "wasp"], trashFade: 0.93, overflow: ["brute", "charger", "shield"] };
 export const pastCurfew = (w) => Math.max(0, w - WAVES.length + 1);   // 0 during the normal waves, then 1, 2, ...
 export function waveDef(w) {
   const k = pastCurfew(w);
@@ -272,6 +276,7 @@ export function waveDef(w) {
   const last = WAVES[WAVES.length - 1], bossWave = k % CURFEW.bossEvery === 0;
   return {
     ...last, interval: last.interval / CURFEW.spawns ** k,
+    pool: last.pool.map(([t, wt]) => [t, CURFEW.trash.includes(t) ? wt * CURFEW.trashFade ** k : wt]),
     boss: bossWave ? last.boss : null,   // a different one from the last boss (see the spawn in game.js)
     bossCount: bossWave && k >= CURFEW.twoBossesFrom ? 2 : 1, bossHp: CURFEW.bossHp,
   };
