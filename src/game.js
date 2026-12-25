@@ -628,8 +628,10 @@ export function update(run, dt, move) {
       }
       const t = sightedEnemy(run, def.range * (1 + s.rangeMul));
       if (!t) continue;
-      const base = Math.atan2(t.y - p.y, t.x - p.x), dmg = weaponDmg(run, w), flak = def.pellets > 1;
+      // Aimed from the gun, not from the middle of the mech: the round leaves a hardpoint up to 9 px off-centre, and on
+      // a line parallel to centre-to-target it passed beside anything small when firing up or down the screen.
       const m = mountPoint(run, run.weapons.indexOf(w)), ml = def.barrel + 1;
+      const base = Math.atan2(t.y - p.y, t.x - m.x), dmg = weaponDmg(run, w), flak = def.pellets > 1;
       // rounds start at the barrel tip: ground position under it, flying at the weapon's height
       const tipX = m.x + Math.cos(base) * ml, tipY = p.y + Math.sin(base) * ml, h = p.y - m.y;
       // at a flyer the rounds climb to its altitude on the way (and so fly over cover): what you see is what hits
