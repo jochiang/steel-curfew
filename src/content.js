@@ -171,7 +171,7 @@ export const MODULES = {
   magnet:   { name: "Salvage Magnet",     weight: 1, price: 10, fx: { pickup: 25 },               desc: "+25 salvage pickup range" },
   targeting:{ name: "Targeting Computer", weight: 2, price: 20, fx: { rangeMul: 0.15 },           desc: "+15% weapon range" },
   // fire rate, for every frame since 2026-12-25 (user: "Add it to everyone"); no cap, but a gun fires at most 4 rounds a step
-  cyclic:   { name: "Cyclic Booster",     weight: 2, price: 20, needs: "ballistic", fx: { fireSpd: 0.15 }, desc: "Ballistic weapons fire 15% faster" },
+  cyclic:   { name: "Cyclic Booster",     weight: 2, price: 20, needs: "ballistic", fx: { fireSpd: 0.05 }, desc: "Ballistic weapons fire 5% faster" },   // was 15% (user 2026-12-25: "needs a nerf - maybe 5%")
   // vent twists
   overdrive:{ name: "Overdrive Actuators",weight: 3, price: 22, needs: "energy", fx: { ventSpeed: 0.4 },           desc: "+40% speed while venting" },
   heatdump: { name: "Heat Dump",          weight: 4, price: 26, needs: "energy", fx: { ventBurst: 25 },            desc: "Venting scalds everything nearby (25 dmg)" },

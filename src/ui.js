@@ -192,7 +192,7 @@ export function renderHangar(run, onDeploy) {
         <small>${esc(def.desc)}</small>
         <div class="offer-meta">${o.kind === "weapon" ? statLine(def, o.tier) : ""}<span>${key ? "one per run · no tonnage" : `${def.weight} t`}</span></div>
         ${o.sold ? `<div class="soldmark">Bought</div>` : `<button class="buy${why === "Can't afford" ? " poor" : ""}" data-buy="${i}" ${why ? "disabled" : ""}>
-          ${why && why !== "Can't afford" ? esc(why) : `◆ ${netPrice(run, o)}${merge ? " · merge" : swap ? " · swap" : ""}`}</button>${swap ? `<small class="swap-note">Replaces your ${esc(WEAPONS[run.weapons[0].key].name)} (◆ ${sellValue(run, 0)} trade-in included)</small>` : ""}`}
+          ${why && why !== "Can't afford" ? esc(why) : `◆ ${netPrice(run, o)}${merge ? " · merge" : swap ? " · swap" : ""}`}</button>`}
       </div>`;
   }).join("");
 
